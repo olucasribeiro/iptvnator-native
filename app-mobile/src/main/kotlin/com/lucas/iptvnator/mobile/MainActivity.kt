@@ -19,9 +19,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import com.lucas.iptvnator.core.database.IptvDatabase
+import com.lucas.iptvnator.core.database.entity.FavoriteEntity
 import com.lucas.iptvnator.core.model.Channel
 import com.lucas.iptvnator.core.model.XtreamCredentials
-import com.lucas.iptvnator.core.network.XtreamClientFactory
+import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
 import com.lucas.iptvnator.mobile.ui.XtreamLoginScreen
 import kotlinx.coroutines.Dispatchers
@@ -54,16 +55,42 @@ fun MobileHomeScreen() {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Todos") }
 
+    // Observa os favoritos salvos no Room em tempo real
+    val favorites by db.favoriteDao().observeAll().collectAsState(initial = emptyList())
+    val favoriteIds = remember(favorites) { favorites.map { it.channelId }.toSet() }
+
     val categories = remember(channels) {
-        listOf("Todos") + channels.map { it.group }.distinct().sorted()
+        listOf("Todos", "★ Favoritos") + channels.map { it.group }.distinct().sorted()
     }
 
-    val filteredChannels = remember(channels, searchQuery, selectedCategory) {
+    val filteredChannels = remember(channels, searchQuery, selectedCategory, favoriteIds) {
         channels.filter { channel ->
-            val matchesCategory = selectedCategory == "Todos" || channel.group == selectedCategory
+            val matchesCategory = when (selectedCategory) {
+                "Todos" -> true
+                "★ Favoritos" -> channel.id in favoriteIds
+                else -> channel.group == selectedCategory
+            }
             val matchesSearch = searchQuery.isBlank() ||
                 channel.name.contains(searchQuery.trim(), ignoreCase = true)
             matchesCategory && matchesSearch
+        }
+    }
+
+    fun toggleFavorite(channel: Channel) {
+        scope.launch(Dispatchers.IO) {
+            if (channel.id in favoriteIds) {
+                db.favoriteDao().remove(channel.id)
+            } else {
+                db.favoriteDao().add(
+                    FavoriteEntity(
+                        channelId = channel.id,
+                        name = channel.name,
+                        streamUrl = channel.streamUrl,
+                        logoUrl = channel.logoUrl,
+                        group = channel.group
+                    )
+                )
+            }
         }
     }
 
@@ -80,7 +107,7 @@ fun MobileHomeScreen() {
                     password = active.password!!,
                     userAgent = active.userAgent
                 )
-                com.lucas.iptvnator.core.network.XtreamLoader.loadLiveChannelsWithCategories(credentials)
+                XtreamLoader.loadLiveChannelsWithCategories(credentials)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -177,7 +204,6 @@ fun MobileHomeScreen() {
                         )
                     }
 
-                    // Barra de busca
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -188,7 +214,6 @@ fun MobileHomeScreen() {
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
 
-                    // Filtro horizontal por categoria
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -203,36 +228,69 @@ fun MobileHomeScreen() {
                         }
                     }
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(filteredChannels, key = { it.id }) { channel ->
-                            val isSelected = channel.id == selectedChannel?.id
-                            Card(
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isSelected) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedChannel = channel
-                                        playerController.play(channel.streamUrl)
+                    if (filteredChannels.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (selectedCategory == "★ Favoritos")
+                                    "Nenhum canal favoritado ainda. Toque na estrela ★ para adicionar."
+                                else
+                                    "Nenhum canal encontrado.",
+                                color = Color(0xFF8B949E)
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(filteredChannels, key = { it.id }) { channel ->
+                                val isSelected = channel.id == selectedChannel?.id
+                                val isFav = channel.id in favoriteIds
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            selectedChannel = channel
+                                            playerController.play(channel.streamUrl)
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = channel.name,
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
+                                            Text(
+                                                text = channel.group,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFFB0B8C4)
+                                            )
+                                        }
+                                        TextButton(onClick = { toggleFavorite(channel) }) {
+                                            Text(
+                                                text = if (isFav) "★" else "☆",
+                                                color = if (isFav) Color(0xFFFFD700) else Color(0xFF8B949E),
+                                                style = MaterialTheme.typography.titleLarge
+                                            )
+                                        }
                                     }
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Text(
-                                        text = channel.name,
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = channel.group,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFB0B8C4)
-                                    )
                                 }
                             }
                         }

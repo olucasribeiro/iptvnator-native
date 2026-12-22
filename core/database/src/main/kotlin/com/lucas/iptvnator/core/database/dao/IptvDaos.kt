@@ -25,18 +25,3 @@ interface PlaylistDao {
     @Delete
     suspend fun delete(playlist: PlaylistEntity)
 }
-
-@Dao
-interface FavoriteDao {
-    @Query("SELECT * FROM favorites ORDER BY addedAt DESC")
-    fun observeAll(): Flow<List<FavoriteEntity>>
-
-    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE streamId = :streamId)")
-    fun observeIsFavorite(streamId: String): Flow<Boolean>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(favorite: FavoriteEntity)
-
-    @Query("DELETE FROM favorites WHERE streamId = :streamId")
-    suspend fun deleteById(streamId: String)
-}

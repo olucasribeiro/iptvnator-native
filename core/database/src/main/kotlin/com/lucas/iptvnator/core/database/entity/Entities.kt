@@ -16,13 +16,5 @@ data class PlaylistEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "favorites")
-data class FavoriteEntity(
-    @PrimaryKey val streamId: String,
-    val playlistId: Long,
-    val name: String,
-    val streamUrl: String,
-    val logoUrl: String? = null,
-    val groupName: String = "Geral",
-    val addedAt: Long = System.currentTimeMillis()
+
 )

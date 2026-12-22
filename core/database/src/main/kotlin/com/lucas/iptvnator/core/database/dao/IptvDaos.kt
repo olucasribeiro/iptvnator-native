@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
-    @Query("SELECT * FROM playlists ORDER BY createdAt DESC")
+    @Query("SELECT * FROM playlists ORDER BY id DESC")
     fun observeAll(): Flow<List<PlaylistEntity>>
 
     @Query("SELECT * FROM playlists WHERE isActive = 1 LIMIT 1")

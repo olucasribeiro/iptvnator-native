@@ -57,3 +57,15 @@ A cada `push` na branch `main` (ou via `workflow_dispatch`), o workflow `.github
 ```bash
 gradle :app-mobile:assembleDebug :app-tv:assembleDebug --no-daemon
 
+
+## Créditos e Aviso Legal
+
+Este projeto foi originalmente inspirado no **[IPTVnator](https://github.com/4gray/iptvnator)**, criado por **4gray** (sob licença MIT).
+
+- **Reescrita independente:** O **Iptvnator for android** é uma implementação 100% nativa e independente em Kotlin, Jetpack Compose e Media3 (ExoPlayer). Nenhum código-fonte do projeto original em Angular/Nx é reutilizado neste repositório.
+- **Não oficial:** Este aplicativo não possui afiliação oficial, endosso ou patrocínio do projeto IPTVnator original ou de seu mantenedor.
+- **Sem conteúdo incluso:** O aplicativo é apenas um player. Ele não fornece, hospeda ou distribui listas IPTV, canais, filmes ou séries. O usuário é responsável pelo conteúdo que adiciona.
+
+## Licença
+
+Distribuído sob a licença **MIT**. Veja o arquivo [LICENSE](LICENSE) para mais detalhes.

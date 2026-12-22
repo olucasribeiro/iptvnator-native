@@ -11,10 +11,6 @@ data class PlaylistEntity(
     val serverUrl: String,
     val username: String? = null,
     val password: String? = null,
-    val userAgent: String = "IptvnatorForAndroid/1.0",
-    val isActive: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
-)
-
-
+    val userAgent: String? = null,
+    val isActive: Boolean = false
 )

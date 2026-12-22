@@ -30,6 +30,8 @@ import com.lucas.iptvnator.core.model.Channel
 import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
+import com.lucas.iptvnator.core.database.prefs.AppSettings
+import com.lucas.iptvnator.tv.ui.TvSettingsScreen
 import com.lucas.iptvnator.tv.ui.TvXtreamLoginScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,6 +56,8 @@ fun TvHomeScreen() {
     val db = remember { IptvDatabase.getInstance(context) }
     val playerController = remember { IptvPlayerController(context) }
 
+    val appSettings = remember { AppSettings(context) }
+    var showSettings by remember { mutableStateOf(false) }
     var isCheckingSaved by remember { mutableStateOf(true) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
@@ -102,6 +106,7 @@ fun TvHomeScreen() {
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
+            if (!appSettings.autoLoadLastPlaylist) return@withContext emptyList()
             val active = db.playlistDao().getActive() ?: return@withContext emptyList()
             if (active.type != "XTREAM" || active.username.isNullOrBlank() || active.password.isNullOrBlank()) {
                 return@withContext emptyList()
@@ -132,14 +137,18 @@ fun TvHomeScreen() {
     }
 
     when {
+        showSettings -> {
+            TvSettingsScreen(onBack = { showSettings = false })
+        }
+
         isCheckingSaved -> {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0E1015)),
+                    .background(Color(0xFF0F1117)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = Color(0xFF388BFD))
+                CircularProgressIndicator(color = Color(0xFF9E7AFF))
             }
         }
 
@@ -159,7 +168,7 @@ fun TvHomeScreen() {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0E1015))
+                    .background(Color(0xFF0F1117))
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -181,11 +190,11 @@ fun TvHomeScreen() {
                         placeholder = { Text("Buscar canal...") },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF388BFD),
+                            focusedBorderColor = Color(0xFF9E7AFF),
                             unfocusedBorderColor = Color(0xFF3B4352),
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color(0xFFE6EDF3),
-                            cursorColor = Color(0xFF58A6FF),
+                            cursorColor = Color(0xFF9E7AFF),
                             focusedContainerColor = Color(0xFF161B22),
                             unfocusedContainerColor = Color(0xFF12161C)
                         ),
@@ -201,8 +210,8 @@ fun TvHomeScreen() {
                             Surface(
                                 onClick = { selectedCategory = category },
                                 colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (isActiveCat) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
-                                    focusedContainerColor = Color(0xFF388BFD),
+                                    containerColor = if (isActiveCat) Color(0xFF7C4DFF) else Color(0xFF1C212E),
+                                    focusedContainerColor = Color(0xFF9E7AFF),
                                     contentColor = Color.White
                                 ),
                                 shape = ClickableSurfaceDefaults.shape(
@@ -224,7 +233,7 @@ fun TvHomeScreen() {
                         Surface(
                             onClick = { toggleFavorite(current) },
                             colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isCurrentFav) Color(0xFF3D3212) else Color(0xFF1B1F27),
+                                containerColor = if (isCurrentFav) Color(0xFF3D3212) else Color(0xFF1C212E),
                                 focusedContainerColor = Color(0xFFD29922),
                                 contentColor = Color.White
                             ),
@@ -254,8 +263,8 @@ fun TvHomeScreen() {
                                     playerController.play(channel.streamUrl)
                                 },
                                 colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (isSelected) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
-                                    focusedContainerColor = Color(0xFF388BFD),
+                                    containerColor = if (isSelected) Color(0xFF7C4DFF) else Color(0xFF1C212E),
+                                    focusedContainerColor = Color(0xFF9E7AFF),
                                     contentColor = Color.White
                                 ),
                                 shape = ClickableSurfaceDefaults.shape(
@@ -277,7 +286,7 @@ fun TvHomeScreen() {
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF0E1015))
+                                            .background(Color(0xFF0F1117))
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(text = channel.name, style = MaterialTheme.typography.bodyLarge)
@@ -297,6 +306,25 @@ fun TvHomeScreen() {
                                 }
                             }
                         }
+                    }
+
+                    Surface(
+                        onClick = { showSettings = true },
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = Color(0xFF1C212E),
+                            focusedContainerColor = Color(0xFF7C4DFF),
+                            contentColor = Color.White
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(
+                            shape = MaterialTheme.shapes.medium
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Configurações",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(12.dp)
+                        )
                     }
 
                     Surface(

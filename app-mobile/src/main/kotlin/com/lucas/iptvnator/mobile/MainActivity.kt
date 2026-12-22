@@ -28,6 +28,8 @@ import com.lucas.iptvnator.core.model.Channel
 import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
+import com.lucas.iptvnator.core.database.prefs.AppSettings
+import com.lucas.iptvnator.mobile.ui.SettingsScreen
 import com.lucas.iptvnator.mobile.ui.XtreamLoginScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,6 +54,8 @@ fun MobileHomeScreen() {
     val db = remember { IptvDatabase.getInstance(context) }
     val playerController = remember { IptvPlayerController(context) }
 
+    val appSettings = remember { AppSettings(context) }
+    var showSettings by remember { mutableStateOf(false) }
     var isCheckingSaved by remember { mutableStateOf(true) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
@@ -100,6 +104,7 @@ fun MobileHomeScreen() {
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
+            if (!appSettings.autoLoadLastPlaylist) return@withContext emptyList()
             val active = db.playlistDao().getActive() ?: return@withContext emptyList()
             if (active.type != "XTREAM" || active.username.isNullOrBlank() || active.password.isNullOrBlank()) {
                 return@withContext emptyList()
@@ -130,19 +135,23 @@ fun MobileHomeScreen() {
     }
 
     when {
+        showSettings -> {
+            SettingsScreen(onBack = { showSettings = false })
+        }
+
         isCheckingSaved -> {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0E1015)),
+                    .background(Color(0xFF0F1117)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = Color(0xFF388BFD))
+                CircularProgressIndicator(color = Color(0xFF7C4DFF))
             }
         }
 
         channels.isEmpty() -> {
-            Scaffold(containerColor = Color(0xFF0E1015)) { padding ->
+            Scaffold(containerColor = Color(0xFF0F1117)) { padding ->
                 Box(modifier = Modifier.padding(padding)) {
                     XtreamLoginScreen(
                         onConnected = { loaded ->
@@ -163,6 +172,9 @@ fun MobileHomeScreen() {
                     TopAppBar(
                         title = { Text("Iptvnator for android") },
                         actions = {
+                            TextButton(onClick = { showSettings = true }) {
+                                Text("Config.", color = Color(0xFF9E7AFF))
+                            }
                             TextButton(
                                 onClick = {
                                     playerController.stop()
@@ -175,7 +187,7 @@ fun MobileHomeScreen() {
                                     selectedCategory = "Todos"
                                 }
                             ) {
-                                Text("Trocar lista", color = Color(0xFF58A6FF))
+                                Text("Trocar lista", color = Color(0xFF9E7AFF))
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -184,7 +196,7 @@ fun MobileHomeScreen() {
                         )
                     )
                 },
-                containerColor = Color(0xFF0E1015)
+                containerColor = Color(0xFF0F1117)
             ) { padding ->
                 Column(
                     modifier = Modifier
@@ -259,7 +271,7 @@ fun MobileHomeScreen() {
                                 val isFav = channel.id in favoriteIds
                                 Card(
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (isSelected) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
+                                        containerColor = if (isSelected) Color(0xFF7C4DFF) else Color(0xFF1C212E),
                                         contentColor = Color.White
                                     ),
                                     modifier = Modifier
@@ -283,7 +295,7 @@ fun MobileHomeScreen() {
                                             modifier = Modifier
                                                 .size(44.dp)
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0xFF0E1015))
+                                                .background(Color(0xFF0F1117))
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(

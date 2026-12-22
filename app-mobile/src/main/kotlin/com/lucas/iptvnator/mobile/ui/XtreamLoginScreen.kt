@@ -97,14 +97,14 @@ fun XtreamLoginScreen(
                 Text(
                     text = "Playlists Salvas (1 clique)",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF58A6FF)
+                    color = Color(0xFF9E7AFF)
                 )
             }
 
             items(savedPlaylists, key = { it.id }) { playlist ->
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF1B1F27),
+                        containerColor = Color(0xFF1C212E),
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -150,7 +150,7 @@ fun XtreamLoginScreen(
             item {
                 HorizontalDivider(
                     modifier = Modifier.padding(vertical = 8.dp),
-                    color = Color(0xFF30363D)
+                    color = Color(0xFF2D3548)
                 )
             }
         }

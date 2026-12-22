@@ -94,13 +94,13 @@ fun TvXtreamLoginScreen(
     }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = Color(0xFF388BFD),
-        unfocusedBorderColor = Color(0xFF3B4352),
+        focusedBorderColor = Color(0xFF9E7AFF),
+        unfocusedBorderColor = Color(0xFF2D3548),
         focusedTextColor = Color.White,
         unfocusedTextColor = Color(0xFFE6EDF3),
-        focusedLabelColor = Color(0xFF58A6FF),
+        focusedLabelColor = Color(0xFF9E7AFF),
         unfocusedLabelColor = Color(0xFF8B949E),
-        cursorColor = Color(0xFF58A6FF),
+        cursorColor = Color(0xFF9E7AFF),
         focusedContainerColor = Color(0xFF161B22),
         unfocusedContainerColor = Color(0xFF12161C)
     )
@@ -108,7 +108,7 @@ fun TvXtreamLoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1015))
+            .background(Color(0xFF0F1117))
             .padding(32.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -129,7 +129,7 @@ fun TvXtreamLoginScreen(
                     Text(
                         text = "Playlists Salvas",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFF58A6FF)
+                        color = Color(0xFF9E7AFF)
                     )
 
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,8 +147,8 @@ fun TvXtreamLoginScreen(
                                     }
                                 },
                                 colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = Color(0xFF1B1F27),
-                                    focusedContainerColor = Color(0xFF388BFD),
+                                    containerColor = Color(0xFF1C212E),
+                                    focusedContainerColor = Color(0xFF9E7AFF),
                                     contentColor = Color.White
                                 ),
                                 shape = ClickableSurfaceDefaults.shape(
@@ -248,8 +248,8 @@ fun TvXtreamLoginScreen(
                         }
                     },
                     colors = ButtonDefaults.colors(
-                        containerColor = Color(0xFF1F6FEB),
-                        focusedContainerColor = Color(0xFF388BFD),
+                        containerColor = Color(0xFF7C4DFF),
+                        focusedContainerColor = Color(0xFF9E7AFF),
                         contentColor = Color.White
                     ),
                     modifier = Modifier

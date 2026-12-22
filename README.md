@@ -1,30 +1,44 @@
 # Iptvnator for android
 
-Player IPTV nativo para **Android** e **Android TV** (foco em desempenho e fluidez na Mi Box 3 e celulares), construído com **Kotlin**, **Jetpack Compose** e **Media3 (ExoPlayer)** em uma arquitetura Gradle multi-módulo.
+Player IPTV nativo para **Android** e **Android TV** (com foco em desempenho na Mi Box 3 e em celulares), construído com **Kotlin**, **Jetpack Compose** e **Media3 (ExoPlayer)** em uma arquitetura Gradle multi-módulo.
 
-## 🚀 Arquitetura de Módulos
+## Por que mudamos para uma arquitetura nativa?
 
-O projeto separa completamente a interface de **celular** e **TV**, compartilhando 100% da lógica de negócio, rede, banco de dados e reprodução nos módulos `:core`:
+O projeto começou como uma adaptação do IPTVnator original utilizando **Angular + Nx + Capacitor**. Embora tenha sido possível gerar o APK e instalar em dispositivos de teste, a abordagem baseada em **WebView** trouxe limitações práticas difíceis de contornar:
+
+- **Baixa responsividade na Android TV (Mi Box 3):** a camada WebView consumia muita memória e deixava a navegação com o controle remoto (D-Pad) lenta e travada.
+- **Problemas de renderização no celular:** erros gráficos de contexto (`EGL_BAD_ATTRIBUTE`) impediam a interface de carregar corretamente em alguns aparelhos.
+- **Foco e player:** gerenciar foco D-Pad no DOM e contornar limitações de reprodução em vídeo via browser exigia workarounds constantes.
+
+A migração para **Kotlin + Jetpack Compose + Media3 (ExoPlayer)** resolve esses pontos na raiz:
+- **Zero WebView:** interface 100% nativa, leve e fluida tanto no toque (celular) quanto no controle remoto (TV).
+- **Foco D-Pad nativo:** o módulo `:app-tv` usa **Compose for TV** (`androidx.tv.material3`), feito especificamente para Android TV.
+- **Player robusto:** o **Media3 (ExoPlayer)** oferece suporte nativo a HLS, MPEG-TS, redirecionamentos entre protocolos e `User-Agent` customizado.
+
+## Arquitetura de Módulos
+
+O projeto separa as interfaces de **celular** e **TV**, compartilhando a lógica de negócio, rede, banco de dados e player nos módulos `:core`:
 
 | Módulo | Responsabilidade |
 | :--- | :--- |
-| `:app-mobile` | Interface Android para celular (Material 3, toque, player 16:9). Pacote: `com.lucas.iptvnator.mobile`. |
-| `:app-tv` | Interface Android TV / Mi Box 3 (Compose for TV, foco D-Pad nativo, `LEANBACK_LAUNCHER`). Pacote: `com.lucas.iptvnator.tv`. |
+| `:app-mobile` | App Android para celular (Material 3, toque, player 16:9). Pacote: `com.lucas.iptvnator.mobile`. |
+| `:app-tv` | App Android TV / Mi Box 3 (Compose for TV, foco D-Pad nativo, `LEANBACK_LAUNCHER`). Pacote: `com.lucas.iptvnator.tv`. |
 | `:core:model` | Data classes compartilhadas (`XtreamCredentials`, `Channel`, `XtreamCategory`, `XtreamLiveStream`). |
 | `:core:network` | Cliente Retrofit + OkHttp para API Xtream Codes (`player_api.php`) e parser M3U/M3U8. |
-| `:core:database` | Banco local Room + KSP (`PlaylistEntity`, `FavoriteEntity`, DAOs e singleton `IptvDatabase`). |
-| `:core:player` | Controlador Media3 ExoPlayer (`IptvPlayerController`) com suporte a HLS, MPEG-TS e User-Agent customizado. |
+| `:core:database` | Persistência local com Room + KSP (`IptvDatabase`, `PlaylistEntity`, `FavoriteEntity`, DAOs). |
+| `:core:player` | Controlador Media3 ExoPlayer (`IptvPlayerController`) com HLS, MPEG-TS e User-Agent customizado. |
 
-## ✨ Recursos Implementados
+## Recursos Implementados
 
-- Separação nativa entre build de **Celular** e **Android TV** (zero WebView).
+- Builds separados e independentes para **Celular** (`:app-mobile`) e **Android TV** (`:app-tv`).
 - Suporte a **Xtream Codes** (`get_live_categories`, `get_live_streams`) e parser **M3U**.
-- Persistência local de playlists e favoritos com **Room**.
-- Telas de login dedicadas: `XtreamLoginScreen` (Material 3) e `TvXtreamLoginScreen` (D-Pad).
+- Persistência local de playlists e favoritos via **Room + KSP**.
+- Telas de login dedicadas: `XtreamLoginScreen` (Material 3 no celular) e `TvXtreamLoginScreen` (foco D-Pad na TV).
 - Carregamento automático da playlist ativa salva ao abrir o app.
+- Botão **Trocar Lista / Sair** para desativar a playlist atual no Room e retornar ao login sem perder os dados salvos.
 - Suporte a streams `http://` (`usesCleartextTraffic="true"`).
 
-## 🛠️ Stack Principal
+## Stack Principal
 
 - **Kotlin** 2.1.0 + **KSP** 2.1.0-1.0.29
 - **Jetpack Compose** (BOM 2025.01.00) & **Compose for TV** (`tv-material` 1.0.0)
@@ -32,7 +46,7 @@ O projeto separa completamente a interface de **celular** e **TV**, compartilhan
 - **Retrofit** 2.11.0 + **OkHttp** 4.12.0
 - **Room** 2.6.1
 
-## 📦 Build (GitHub Actions)
+## Build (GitHub Actions)
 
 A cada `push` na branch `main` (ou via `workflow_dispatch`), o workflow `.github/workflows/android-build.yml` compila e publica os dois APKs separadamente na aba **Actions**:
 

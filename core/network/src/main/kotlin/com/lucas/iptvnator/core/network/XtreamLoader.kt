@@ -1,6 +1,7 @@
 package com.lucas.iptvnator.core.network
 
 import com.lucas.iptvnator.core.model.Channel
+import com.lucas.iptvnator.core.model.EpisodeItem
 import com.lucas.iptvnator.core.model.SeriesItem
 import com.lucas.iptvnator.core.model.VodItem
 import com.lucas.iptvnator.core.model.XtreamCredentials
@@ -115,5 +116,47 @@ object XtreamLoader {
                 rating = series.rating
             )
         }
+    }
+
+
+    suspend fun loadSeriesEpisodes(
+        credentials: XtreamCredentials,
+        seriesId: Int
+    ): Map<Int, List<EpisodeItem>> {
+        val api = XtreamClientFactory.create(credentials)
+        val response = api.getSeriesInfo(
+            username = credentials.username,
+            password = credentials.password,
+            seriesId = seriesId
+        )
+
+        val episodesMap = response.episodes ?: return emptyMap()
+        return episodesMap.entries
+            .mapNotNull { (seasonKey, list) ->
+                val seasonNum = seasonKey.toIntOrNull() ?: return@mapNotNull null
+                val mapped = list.map { ep ->
+                    val ext = ep.container_extension?.takeIf { it.isNotBlank() } ?: "mp4"
+                    val epIdInt = ep.id.toIntOrNull() ?: 0
+                    val epNum = ep.episode_num ?: 0
+                    EpisodeItem(
+                        id = ep.id,
+                        seasonNumber = ep.season ?: seasonNum,
+                        episodeNumber = epNum,
+                        title = ep.title?.takeIf { it.isNotBlank() } ?: "Episódio $epNum",
+                        streamUrl = XtreamClientFactory.buildSeriesStreamUrl(
+                            credentials = credentials,
+                            episodeId = epIdInt,
+                            extension = ext
+                        ),
+                        extension = ext,
+                        thumbnailUrl = ep.info?.movie_image,
+                        plot = ep.info?.plot,
+                        duration = ep.info?.duration
+                    )
+                }.sortedBy { it.episodeNumber }
+                seasonNum to mapped
+            }
+            .sortedBy { it.first }
+            .toMap()
     }
 }

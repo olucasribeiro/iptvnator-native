@@ -133,7 +133,7 @@ fun MobileSeriesBrowser(
     var selectedGroup by remember { mutableStateOf("Todos") }
 
     var activeSeries by remember { mutableStateOf<SeriesItem?>(null) }
-    var episodesBySeason by remember { mutableStateOf>>(emptyMap()) }
+    var episodesBySeason by remember { mutableStateOf(emptyMap<Int, List<EpisodeItem>>()) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var isLoadingEpisodes by remember { mutableStateOf(false) }
 

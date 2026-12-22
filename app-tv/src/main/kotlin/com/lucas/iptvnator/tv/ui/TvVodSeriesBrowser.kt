@@ -129,7 +129,7 @@ fun TvSeriesBrowser(
     var seriesList by remember { mutableStateOf<List<SeriesItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var activeSeries by remember { mutableStateOf<SeriesItem?>(null) }
-    var episodesBySeason by remember { mutableStateOf>>(emptyMap()) }
+    var episodesBySeason by remember { mutableStateOf(emptyMap<Int, List<EpisodeItem>>()) }
     var selectedSeason by remember { mutableStateOf<Int?>(null) }
     var isLoadingEpisodes by remember { mutableStateOf(false) }
 

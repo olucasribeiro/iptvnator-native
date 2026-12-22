@@ -109,7 +109,7 @@ fun MobileHomeScreen() {
                     serverUrl = active.serverUrl,
                     username = active.username!!,
                     password = active.password!!,
-                    userAgent = active.userAgent
+                    userAgent = active.userAgent ?: "Iptvnator-Android/1.0"
                 )
                 XtreamLoader.loadLiveChannelsWithCategories(credentials)
             } catch (_: Exception) {

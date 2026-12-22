@@ -29,6 +29,8 @@ import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
 import com.lucas.iptvnator.core.database.prefs.AppSettings
+import com.lucas.iptvnator.mobile.ui.MobileSeriesBrowser
+import com.lucas.iptvnator.mobile.ui.MobileVodBrowser
 import com.lucas.iptvnator.mobile.ui.SettingsScreen
 import com.lucas.iptvnator.mobile.ui.XtreamLoginScreen
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,8 @@ fun MobileHomeScreen() {
 
     val appSettings = remember { AppSettings(context) }
     var showSettings by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("LIVE") } // LIVE | VOD | SERIES
+    var currentCredentials by remember { mutableStateOf<com.lucas.iptvnator.core.model.XtreamCredentials?>(null) }
     var isCheckingSaved by remember { mutableStateOf(true) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
@@ -230,7 +234,41 @@ fun MobileHomeScreen() {
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
 
-                    LazyRow(
+                    
+                        val tabs = listOf("LIVE" to "Ao Vivo", "VOD" to "Filmes", "SERIES" to "Séries")
+                        TabRow(
+                            selectedTabIndex = tabs.indexOfFirst { it.first == activeTab }.coerceAtLeast(0),
+                            containerColor = Color(0xFF141820),
+                            contentColor = Color(0xFF9E7AFF)
+                        ) {
+                            tabs.forEach { (key, label) ->
+                                Tab(
+                                    selected = activeTab == key,
+                                    onClick = { activeTab = key },
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (activeTab == key) Color(0xFF9E7AFF) else Color(0xFF9AA4B2)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        if (activeTab == "VOD" && currentCredentials != null) {
+                            MobileVodBrowser(
+                                credentials = currentCredentials!!,
+                                searchQuery = searchQuery,
+                                onPlayStream = { _, streamUrl -> playerController.play(streamUrl) }
+                            )
+                        } else if (activeTab == "SERIES" && currentCredentials != null) {
+                            MobileSeriesBrowser(
+                                credentials = currentCredentials!!,
+                                searchQuery = searchQuery,
+                                onPlayStream = { _, streamUrl -> playerController.play(streamUrl) }
+                            )
+                        } else {
+                            LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(bottom = 8.dp)

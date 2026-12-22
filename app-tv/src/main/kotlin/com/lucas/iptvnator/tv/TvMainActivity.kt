@@ -31,7 +31,9 @@ import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
 import com.lucas.iptvnator.core.database.prefs.AppSettings
+import com.lucas.iptvnator.tv.ui.TvSeriesBrowser
 import com.lucas.iptvnator.tv.ui.TvSettingsScreen
+import com.lucas.iptvnator.tv.ui.TvVodBrowser
 import com.lucas.iptvnator.tv.ui.TvXtreamLoginScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +60,8 @@ fun TvHomeScreen() {
 
     val appSettings = remember { AppSettings(context) }
     var showSettings by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf("LIVE") } // LIVE | VOD | SERIES
+    var currentCredentials by remember { mutableStateOf<com.lucas.iptvnator.core.model.XtreamCredentials?>(null) }
     var isCheckingSaved by remember { mutableStateOf(true) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
@@ -201,7 +205,50 @@ fun TvHomeScreen() {
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    LazyRow(
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("LIVE" to "Ao Vivo", "VOD" to "Filmes", "SERIES" to "Séries").forEach { (key, label) ->
+                            Surface(
+                                onClick = { activeTab = key },
+                                colors = ClickableSurfaceDefaults.colors(
+                                    containerColor = if (activeTab == key) Color(0xFF7C4DFF) else Color(0xFF1C212E),
+                                    focusedContainerColor = Color(0xFF9E7AFF),
+                                    contentColor = Color.White
+                                ),
+                                shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (activeTab == "VOD" && currentCredentials != null) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TvVodBrowser(
+                                credentials = currentCredentials!!,
+                                searchQuery = searchQuery,
+                                onPlayStream = { streamUrl -> playerController.play(streamUrl) }
+                            )
+                        }
+                    } else if (activeTab == "SERIES" && currentCredentials != null) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            TvSeriesBrowser(
+                                credentials = currentCredentials!!,
+                                searchQuery = searchQuery,
+                                onPlayStream = { streamUrl -> playerController.play(streamUrl) }
+                            )
+                        }
+                    } else {
+                        LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {

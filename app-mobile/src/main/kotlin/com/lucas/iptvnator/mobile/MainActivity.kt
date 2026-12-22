@@ -83,7 +83,7 @@ fun MobileAppRoot() {
 
     var activeTab by remember { mutableStateOf("LIVE") } // LIVE | VOD | SERIES
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("Todos") }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
 
     // Player em tela cheia: só abre quando != null
     var playingTitle by remember { mutableStateOf<String?>(null) }
@@ -195,7 +195,7 @@ fun MobileAppRoot() {
                     currentCredentials = creds
                     channels = loadedChannels
                     activeTab = "LIVE"
-                    selectedCategory = "Todos"
+                    selectedCategory = null
                 }
             )
         }
@@ -311,109 +311,170 @@ fun MobileAppRoot() {
                         }
 
                         else -> {
-                            val categories = remember(channels) {
-                                listOf("Todos", "★ Favoritos") + channels.map { it.group }.distinct().sorted()
+                            val categoryCounts = remember(channels) {
+                                channels.groupingBy { it.group }.eachCount().toSortedMap()
                             }
-                            val filteredChannels = remember(channels, selectedCategory, searchQuery, favoriteIds) {
-                                channels.filter { ch ->
-                                    val matchesCategory = when (selectedCategory) {
-                                        "Todos" -> true
-                                        "★ Favoritos" -> favoriteIds.contains(ch.id)
-                                        else -> ch.group == selectedCategory
+                            val categories = remember(categoryCounts, favoriteIds) {
+                                buildList {
+                                    if (favoriteIds.isNotEmpty()) {
+                                        add("★ Favoritos" to favoriteIds.size)
                                     }
-                                    val matchesSearch = searchQuery.isBlank() ||
-                                        ch.name.contains(searchQuery, ignoreCase = true)
-                                    matchesCategory && matchesSearch
+                                    addAll(categoryCounts.entries.map { it.key to it.value })
                                 }
                             }
 
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(categories) { cat ->
-                                    val isSelected = selectedCategory == cat
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { selectedCategory = cat },
-                                        label = { Text(cat, maxLines = 1) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = SurfaceDark,
-                                            labelColor = MutedText,
-                                            selectedContainerColor = SelectedDark,
-                                            selectedLabelColor = AccentBlue
-                                        )
-                                    )
-                                }
-                            }
-
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                items(filteredChannels, key = { it.id }) { channel ->
-                                    val isFav = favoriteIds.contains(channel.id)
-                                    Card(
-                                        colors = CardDefaults.cardColors(containerColor = SurfaceDark),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { openPlayer(channel.name, channel.streamUrl) }
-                                    ) {
-                                        Row(
+                            if (selectedCategory == null && searchQuery.isBlank()) {
+                                // Tela inicial de Ao Vivo: exibe apenas as Categorias com contador
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(categories, key = { it.first }) { (catName, count) ->
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = SurfaceDark),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                .clickable { selectedCategory = catName }
                                         ) {
-                                            AsyncImage(
-                                                model = channel.logoUrl,
-                                                contentDescription = channel.name,
-                                                contentScale = ContentScale.Fit,
+                                            Row(
                                                 modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(BgDark)
-                                                    .padding(2.dp)
-                                            )
-                                            Column(modifier = Modifier.weight(1f)) {
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
                                                 Text(
-                                                    text = channel.name,
+                                                    text = catName,
                                                     color = Color.White,
                                                     style = MaterialTheme.typography.bodyLarge,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
                                                 )
-                                                Text(
-                                                    text = channel.group,
-                                                    color = MutedText,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            TextButton(onClick = {
-                                                scope.launch(Dispatchers.IO) {
-                                                    if (isFav) {
-                                                        db.favoriteDao().remove(channel.id)
-                                                    } else {
-                                                        db.favoriteDao().add(
-                                                            FavoriteEntity(
-                                                                channelId = channel.id,
-                                                                name = channel.name,
-                                                                streamUrl = channel.streamUrl,
-                                                                logoUrl = channel.logoUrl,
-                                                                group = channel.group
-                                                            )
-                                                        )
-                                                    }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(SelectedDark)
+                                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = count.toString(),
+                                                        color = AccentBlue,
+                                                        style = MaterialTheme.typography.labelMedium
+                                                    )
                                                 }
-                                            }) {
-                                                Text(
-                                                    text = if (isFav) "★" else "☆",
-                                                    color = if (isFav) Color(0xFFFACC15) else MutedText,
-                                                    style = MaterialTheme.typography.titleMedium
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                // Categoria selecionada (ou busca ativa): exibe os canais + botão voltar
+                                val filteredChannels = remember(channels, selectedCategory, searchQuery, favoriteIds) {
+                                    channels.filter { ch ->
+                                        val matchesCategory = when (selectedCategory) {
+                                            null -> true
+                                            "★ Favoritos" -> favoriteIds.contains(ch.id)
+                                            else -> ch.group == selectedCategory
+                                        }
+                                        val matchesSearch = searchQuery.isBlank() ||
+                                            ch.name.contains(searchQuery, ignoreCase = true)
+                                        matchesCategory && matchesSearch
+                                    }
+                                }
+
+                                if (selectedCategory != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        TextButton(onClick = {
+                                            selectedCategory = null
+                                            searchQuery = ""
+                                        }) {
+                                            Text("← Categorias", color = AccentBlue)
+                                        }
+                                        Text(
+                                            text = selectedCategory.orEmpty(),
+                                            color = MutedText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(filteredChannels, key = { it.id }) { channel ->
+                                        val isFav = favoriteIds.contains(channel.id)
+                                        Card(
+                                            colors = CardDefaults.cardColors(containerColor = SurfaceDark),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { openPlayer(channel.name, channel.streamUrl) }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                AsyncImage(
+                                                    model = channel.logoUrl,
+                                                    contentDescription = channel.name,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(BgDark)
+                                                        .padding(2.dp)
                                                 )
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = channel.name,
+                                                        color = Color.White,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = channel.group,
+                                                        color = MutedText,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                TextButton(onClick = {
+                                                    scope.launch(Dispatchers.IO) {
+                                                        if (isFav) {
+                                                            db.favoriteDao().remove(channel.id)
+                                                        } else {
+                                                            db.favoriteDao().add(
+                                                                FavoriteEntity(
+                                                                    channelId = channel.id,
+                                                                    name = channel.name,
+                                                                    streamUrl = channel.streamUrl,
+                                                                    logoUrl = channel.logoUrl,
+                                                                    group = channel.group
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                }) {
+                                                    Text(
+                                                        text = if (isFav) "★" else "☆",
+                                                        color = if (isFav) Color(0xFFFACC15) else MutedText,
+                                                        style = MaterialTheme.typography.titleMedium
+                                                    )
+                                                }
                                             }
                                         }
                                     }

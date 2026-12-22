@@ -6,8 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +53,22 @@ fun TvHomeScreen() {
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
 
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("Todos") }
+
+    val categories = remember(channels) {
+        listOf("Todos") + channels.map { it.group }.distinct().sorted()
+    }
+
+    val filteredChannels = remember(channels, searchQuery, selectedCategory) {
+        channels.filter { channel ->
+            val matchesCategory = selectedCategory == "Todos" || channel.group == selectedCategory
+            val matchesSearch = searchQuery.isBlank() ||
+                channel.name.contains(searchQuery.trim(), ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
+
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             val active = db.playlistDao().getActive() ?: return@withContext emptyList()
@@ -63,23 +82,7 @@ fun TvHomeScreen() {
                     password = active.password!!,
                     userAgent = active.userAgent
                 )
-                val api = XtreamClientFactory.create(credentials)
-                api.getLiveStreams(
-                    username = credentials.username,
-                    password = credentials.password
-                ).map { stream ->
-                    Channel(
-                        id = stream.stream_id.toString(),
-                        name = stream.name,
-                        streamUrl = XtreamClientFactory.buildLiveStreamUrl(
-                            credentials = credentials,
-                            streamId = stream.stream_id,
-                            extension = "ts"
-                        ),
-                        logoUrl = stream.stream_icon,
-                        group = stream.category_id ?: "Ao Vivo"
-                    )
-                }
+                com.lucas.iptvnator.core.network.XtreamLoader.loadLiveChannelsWithCategories(credentials)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -113,6 +116,8 @@ fun TvHomeScreen() {
             TvXtreamLoginScreen(
                 onConnected = { loaded ->
                     channels = loaded
+                    selectedCategory = "Todos"
+                    searchQuery = ""
                     selectedChannel = loaded.firstOrNull()
                     selectedChannel?.let { playerController.play(it.streamUrl) }
                 }
@@ -129,22 +134,66 @@ fun TvHomeScreen() {
             ) {
                 Column(
                     modifier = Modifier
-                        .width(260.dp)
+                        .width(290.dp)
                         .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "Iptvnator for android",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        color = Color.White
                     )
+
+                    // Campo de busca com destaque de foco
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Buscar canal...") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF388BFD),
+                            unfocusedBorderColor = Color(0xFF3B4352),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color(0xFFE6EDF3),
+                            cursorColor = Color(0xFF58A6FF),
+                            focusedContainerColor = Color(0xFF161B22),
+                            unfocusedContainerColor = Color(0xFF12161C)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    // Categorias com foco D-Pad
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(categories) { category ->
+                            val isActiveCat = selectedCategory == category
+                            Surface(
+                                onClick = { selectedCategory = category },
+                                colors = ClickableSurfaceDefaults.colors(
+                                    containerColor = if (isActiveCat) Color(0xFF1F6FEB) else Color(0xFF1B1F27),
+                                    focusedContainerColor = Color(0xFF388BFD),
+                                    contentColor = Color.White
+                                ),
+                                shape = ClickableSurfaceDefaults.shape(
+                                    shape = MaterialTheme.shapes.small
+                                )
+                            ) {
+                                Text(
+                                    text = category,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        items(channels, key = { it.id }) { channel ->
+                        items(filteredChannels, key = { it.id }) { channel ->
                             val isSelected = channel.id == selectedChannel?.id
                             Surface(
                                 onClick = {
@@ -161,7 +210,7 @@ fun TvHomeScreen() {
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
+                                Column(modifier = Modifier.padding(12.dp)) {
                                     Text(text = channel.name, style = MaterialTheme.typography.bodyLarge)
                                     Text(
                                         text = channel.group,
@@ -173,7 +222,6 @@ fun TvHomeScreen() {
                         }
                     }
 
-                    // Botão Trocar Lista / Sair
                     Surface(
                         onClick = {
                             playerController.stop()
@@ -182,6 +230,8 @@ fun TvHomeScreen() {
                             }
                             selectedChannel = null
                             channels = emptyList()
+                            searchQuery = ""
+                            selectedCategory = "Todos"
                         },
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = Color(0xFF2D1B1E),

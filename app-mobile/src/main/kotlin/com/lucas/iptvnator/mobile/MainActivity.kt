@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,6 +51,22 @@ fun MobileHomeScreen() {
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
     var selectedChannel by remember { mutableStateOf<Channel?>(null) }
 
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("Todos") }
+
+    val categories = remember(channels) {
+        listOf("Todos") + channels.map { it.group }.distinct().sorted()
+    }
+
+    val filteredChannels = remember(channels, searchQuery, selectedCategory) {
+        channels.filter { channel ->
+            val matchesCategory = selectedCategory == "Todos" || channel.group == selectedCategory
+            val matchesSearch = searchQuery.isBlank() ||
+                channel.name.contains(searchQuery.trim(), ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
+
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             val active = db.playlistDao().getActive() ?: return@withContext emptyList()
@@ -63,23 +80,7 @@ fun MobileHomeScreen() {
                     password = active.password!!,
                     userAgent = active.userAgent
                 )
-                val api = XtreamClientFactory.create(credentials)
-                api.getLiveStreams(
-                    username = credentials.username,
-                    password = credentials.password
-                ).map { stream ->
-                    Channel(
-                        id = stream.stream_id.toString(),
-                        name = stream.name,
-                        streamUrl = XtreamClientFactory.buildLiveStreamUrl(
-                            credentials = credentials,
-                            streamId = stream.stream_id,
-                            extension = "ts"
-                        ),
-                        logoUrl = stream.stream_icon,
-                        group = stream.category_id ?: "Ao Vivo"
-                    )
-                }
+                com.lucas.iptvnator.core.network.XtreamLoader.loadLiveChannelsWithCategories(credentials)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -115,6 +116,8 @@ fun MobileHomeScreen() {
                     XtreamLoginScreen(
                         onConnected = { loaded ->
                             channels = loaded
+                            selectedCategory = "Todos"
+                            searchQuery = ""
                             selectedChannel = loaded.firstOrNull()
                             selectedChannel?.let { playerController.play(it.streamUrl) }
                         }
@@ -137,6 +140,8 @@ fun MobileHomeScreen() {
                                     }
                                     selectedChannel = null
                                     channels = emptyList()
+                                    searchQuery = ""
+                                    selectedCategory = "Todos"
                                 }
                             ) {
                                 Text("Trocar lista", color = Color(0xFF58A6FF))
@@ -172,13 +177,39 @@ fun MobileHomeScreen() {
                         )
                     }
 
+                    // Barra de busca
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Buscar canal...") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+
+                    // Filtro horizontal por categoria
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) {
+                        items(categories) { category ->
+                            FilterChip(
+                                selected = selectedCategory == category,
+                                onClick = { selectedCategory = category },
+                                label = { Text(category) }
+                            )
+                        }
+                    }
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
+                            .padding(horizontal = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(channels, key = { it.id }) { channel ->
+                        items(filteredChannels, key = { it.id }) { channel ->
                             val isSelected = channel.id == selectedChannel?.id
                             Card(
                                 colors = CardDefaults.cardColors(

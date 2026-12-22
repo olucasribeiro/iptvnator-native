@@ -62,11 +62,7 @@ fun TvXtreamLoginScreen(
                     password = pass.trim()
                 )
                 val channels = withContext(Dispatchers.IO) {
-                    val api = XtreamClientFactory.create(credentials)
-                    val liveStreams = api.getLiveStreams(
-                        username = credentials.username,
-                        password = credentials.password
-                    )
+                    val loadedChannels = com.lucas.iptvnator.core.network.XtreamLoader.loadLiveChannelsWithCategories(credentials)
 
                     val playlistDao = db.playlistDao()
                     playlistDao.clearActive()
@@ -86,19 +82,7 @@ fun TvXtreamLoginScreen(
                         playlistDao.setActive(newId)
                     }
 
-                    liveStreams.map { stream ->
-                        Channel(
-                            id = stream.stream_id.toString(),
-                            name = stream.name,
-                            streamUrl = XtreamClientFactory.buildLiveStreamUrl(
-                                credentials = credentials,
-                                streamId = stream.stream_id,
-                                extension = "ts"
-                            ),
-                            logoUrl = stream.stream_icon,
-                            group = stream.category_id ?: "Ao Vivo"
-                        )
-                    }
+                    loadedChannels
                 }
                 onConnected(channels)
             } catch (e: Exception) {

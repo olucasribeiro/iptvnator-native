@@ -41,4 +41,5 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation(libs.compose.material3)
+    implementation(libs.coil.compose)
 }

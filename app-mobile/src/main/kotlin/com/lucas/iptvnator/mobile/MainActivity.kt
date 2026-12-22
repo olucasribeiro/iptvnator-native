@@ -17,7 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
 import com.lucas.iptvnator.core.database.IptvDatabase
 import com.lucas.iptvnator.core.database.entity.FavoriteEntity
 import com.lucas.iptvnator.core.model.Channel
@@ -270,8 +274,17 @@ fun MobileHomeScreen() {
                                             .fillMaxWidth()
                                             .padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
+                                        AsyncImage(
+                                            model = channel.logoUrl,
+                                            contentDescription = channel.name,
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0xFF0E1015))
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = channel.name,

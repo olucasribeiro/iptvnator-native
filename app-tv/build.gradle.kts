@@ -43,4 +43,5 @@ dependencies {
     implementation(libs.tv.material)
     implementation(libs.tv.foundation)
     implementation(libs.compose.material3)
+    implementation(libs.coil.compose)
 }

@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -12,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
 import com.lucas.iptvnator.core.model.EpisodeItem
@@ -24,9 +30,74 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val SurfaceDark = Color(0xFF1C212E)
-private val AccentPurple = Color(0xFF7C4DFF)
-private val AccentLight = Color(0xFF9E7AFF)
+private val BgDark = Color(0xFF0D1117)
+private val SurfaceDark = Color(0xFF181E29)
+private val SelectedDark = Color(0xFF232D3F)
+private val AccentBlue = Color(0xFF60A5FA)
+private val BadgeBg = Color(0xCC0F141D)
+private val StarYellow = Color(0xFFFACC15)
+private val MutedText = Color(0xFF94A3B8)
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun TvPosterCard(
+    title: String,
+    imageUrl: String?,
+    rating: String?,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = SurfaceDark,
+            focusedContainerColor = SelectedDark,
+            contentColor = Color.White
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(4.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(BgDark)
+            ) {
+                AsyncImage(
+                    model = imageUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                rating?.takeIf { it.isNotBlank() && it != "0" && it != "0.0" }?.let { score ->
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(BadgeBg)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("★", color = StarYellow, fontSize = 9.sp)
+                        Text(score.take(3), color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = title,
+                color = Color(0xFFE2E8F0),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp)
+            )
+        }
+    }
+}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -52,7 +123,7 @@ fun TvVodBrowser(
     }
 
     if (isLoading) {
-        Text("Carregando filmes...", color = Color(0xFF9AA4B2), modifier = Modifier.padding(12.dp))
+        Text("Carregando filmes...", color = MutedText, modifier = Modifier.padding(12.dp))
         return
     }
 
@@ -70,49 +141,30 @@ fun TvVodBrowser(
                 Surface(
                     onClick = { selectedGroup = group },
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (selectedGroup == group) AccentPurple else SurfaceDark,
-                        focusedContainerColor = AccentLight,
-                        contentColor = Color.White
+                        containerColor = if (selectedGroup == group) SelectedDark else SurfaceDark,
+                        focusedContainerColor = AccentBlue,
+                        contentColor = if (selectedGroup == group) AccentBlue else Color.White
                     ),
-                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small)
+                    shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp))
                 ) {
                     Text(group, maxLines = 1, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
             items(filtered, key = { it.id }) { vod ->
-                Surface(
-                    onClick = { onPlayStream(vod.streamUrl) },
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = SurfaceDark,
-                        focusedContainerColor = AccentPurple,
-                        contentColor = Color.White
-                    ),
-                    shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AsyncImage(
-                            model = vod.logoUrl,
-                            contentDescription = vod.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(width = 36.dp, height = 50.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF0F1117))
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(vod.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                            Text(vod.group, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                        }
-                    }
-                }
+                TvPosterCard(
+                    title = vod.name,
+                    imageUrl = vod.logoUrl,
+                    rating = vod.rating,
+                    onClick = { onPlayStream(vod.streamUrl) }
+                )
             }
         }
     }
@@ -154,18 +206,18 @@ fun TvSeriesBrowser(
                     selectedSeason = null
                 },
                 colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color(0xFF2D3548),
-                    focusedContainerColor = AccentPurple,
+                    containerColor = SurfaceDark,
+                    focusedContainerColor = AccentBlue,
                     contentColor = Color.White
                 ),
-                shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
+                shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("← Voltar (${series.name})", maxLines = 1, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
             }
 
             if (isLoadingEpisodes) {
-                Text("Carregando episódios...", color = Color(0xFF9AA4B2))
+                Text("Carregando episódios...", color = MutedText)
                 return@Column
             }
 
@@ -174,11 +226,11 @@ fun TvSeriesBrowser(
                     Surface(
                         onClick = { selectedSeason = sNum },
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (selectedSeason == sNum) AccentPurple else SurfaceDark,
-                            focusedContainerColor = AccentLight,
-                            contentColor = Color.White
+                            containerColor = if (selectedSeason == sNum) SelectedDark else SurfaceDark,
+                            focusedContainerColor = AccentBlue,
+                            contentColor = if (selectedSeason == sNum) AccentBlue else Color.White
                         ),
-                        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small)
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp))
                     ) {
                         Text("T$sNum", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
@@ -192,15 +244,16 @@ fun TvSeriesBrowser(
                         onClick = { onPlayStream(ep.streamUrl) },
                         colors = ClickableSurfaceDefaults.colors(
                             containerColor = SurfaceDark,
-                            focusedContainerColor = AccentPurple,
+                            focusedContainerColor = SelectedDark,
                             contentColor = Color.White
                         ),
-                        shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "E${ep.episodeNumber} • ${ep.title}",
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(10.dp)
                         )
@@ -212,7 +265,7 @@ fun TvSeriesBrowser(
     }
 
     if (isLoading) {
-        Text("Carregando séries...", color = Color(0xFF9AA4B2), modifier = Modifier.padding(12.dp))
+        Text("Carregando séries...", color = MutedText, modifier = Modifier.padding(12.dp))
         return
     }
 
@@ -222,9 +275,17 @@ fun TvSeriesBrowser(
         }
     }
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
         items(filtered, key = { it.id }) { series ->
-            Surface(
+            TvPosterCard(
+                title = series.name,
+                imageUrl = series.coverUrl,
+                rating = series.rating,
                 onClick = {
                     activeSeries = series
                     isLoadingEpisodes = true
@@ -241,35 +302,8 @@ fun TvSeriesBrowser(
                         selectedSeason = loaded.keys.minOrNull()
                         isLoadingEpisodes = false
                     }
-                },
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = SurfaceDark,
-                    focusedContainerColor = AccentPurple,
-                    contentColor = Color.White
-                ),
-                shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.medium),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AsyncImage(
-                        model = series.coverUrl,
-                        contentDescription = series.name,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(width = 36.dp, height = 50.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF0F1117))
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(series.name, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
-                        Text(series.group, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = Color(0xFFCBD5E1))
-                    }
                 }
-            }
+            )
         }
     }
 }

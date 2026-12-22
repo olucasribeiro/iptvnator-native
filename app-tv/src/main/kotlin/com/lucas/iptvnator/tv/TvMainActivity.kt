@@ -6,31 +6,30 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.media3.ui.PlayerView
-import coil.compose.AsyncImage
 import androidx.tv.material3.*
+import coil.compose.AsyncImage
 import com.lucas.iptvnator.core.database.IptvDatabase
 import com.lucas.iptvnator.core.database.entity.FavoriteEntity
+import com.lucas.iptvnator.core.database.prefs.AppSettings
 import com.lucas.iptvnator.core.model.Channel
 import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.network.XtreamLoader
 import com.lucas.iptvnator.core.player.IptvPlayerController
-import com.lucas.iptvnator.core.database.prefs.AppSettings
 import com.lucas.iptvnator.tv.ui.TvSeriesBrowser
 import com.lucas.iptvnator.tv.ui.TvSettingsScreen
 import com.lucas.iptvnator.tv.ui.TvVodBrowser
@@ -39,12 +38,25 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val BgDark = Color(0xFF0D1117)
+private val RailDark = Color(0xFF11161F)
+private val SurfaceDark = Color(0xFF181E29)
+private val SelectedDark = Color(0xFF232D3F)
+private val AccentBlue = Color(0xFF60A5FA)
+private val MutedText = Color(0xFF94A3B8)
+
 class TvMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                TvHomeScreen()
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    background = BgDark,
+                    surface = SurfaceDark,
+                    primary = AccentBlue
+                )
+            ) {
+                TvAppRoot()
             }
         }
     }
@@ -52,92 +64,47 @@ class TvMainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun TvHomeScreen() {
+fun TvAppRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember { IptvDatabase.getInstance(context) }
+    val appSettings = remember { AppSettings(context) }
     val playerController = remember { IptvPlayerController(context) }
 
-    val appSettings = remember { AppSettings(context) }
     var showSettings by remember { mutableStateOf(false) }
-    var activeTab by remember { mutableStateOf("LIVE") } // LIVE | VOD | SERIES
-    var currentCredentials by remember { mutableStateOf<com.lucas.iptvnator.core.model.XtreamCredentials?>(null) }
     var isCheckingSaved by remember { mutableStateOf(true) }
     var channels by remember { mutableStateOf<List<Channel>>(emptyList()) }
-    var selectedChannel by remember { mutableStateOf<Channel?>(null) }
+    var currentCredentials by remember { mutableStateOf<XtreamCredentials?>(null) }
 
+    var activeTab by remember { mutableStateOf("LIVE") } // LIVE | VOD | SERIES
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("Todos") }
 
-    // Observa os favoritos salvos no Room em tempo real
-    val favorites by db.favoriteDao().observeAll().collectAsState(initial = emptyList())
-    val favoriteIds = remember(favorites) { favorites.map { it.channelId }.toSet() }
+    val favoriteIds by db.favoriteDao().observeAllIds().collectAsState(initial = emptyList())
 
-    val categories = remember(channels) {
-        listOf("Todos", "★ Favoritos") + channels.map { it.group }.distinct().sorted()
-    }
-
-    val filteredChannels = remember(channels, searchQuery, selectedCategory, favoriteIds) {
-        channels.filter { channel ->
-            val matchesCategory = when (selectedCategory) {
-                "Todos" -> true
-                "★ Favoritos" -> channel.id in favoriteIds
-                else -> channel.group == selectedCategory
-            }
-            val matchesSearch = searchQuery.isBlank() ||
-                channel.name.contains(searchQuery.trim(), ignoreCase = true)
-            matchesCategory && matchesSearch
-        }
-    }
-
-    fun toggleFavorite(channel: Channel) {
-        scope.launch(Dispatchers.IO) {
-            if (channel.id in favoriteIds) {
-                db.favoriteDao().remove(channel.id)
-            } else {
-                db.favoriteDao().add(
-                    FavoriteEntity(
-                        channelId = channel.id,
-                        name = channel.name,
-                        streamUrl = channel.streamUrl,
-                        logoUrl = channel.logoUrl,
-                        group = channel.group
-                    )
-                )
-            }
-        }
+    DisposableEffect(Unit) {
+        onDispose { playerController.release() }
     }
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
-            if (!appSettings.autoLoadLastPlaylist) return@withContext emptyList()
-            val active = db.playlistDao().getActive() ?: return@withContext emptyList()
-            if (active.type != "XTREAM" || active.username.isNullOrBlank() || active.password.isNullOrBlank()) {
-                return@withContext emptyList()
-            }
+            if (!appSettings.autoLoadLastPlaylist) return@withContext emptyList<Channel>()
+            val active = db.playlistDao().getActive() ?: return@withContext emptyList<Channel>()
+            val creds = XtreamCredentials(
+                serverUrl = active.serverUrl,
+                username = active.username,
+                password = active.password,
+                userAgent = active.userAgent ?: AppSettings.DEFAULT_USER_AGENT
+            )
+            currentCredentials = creds
             try {
-                val credentials = XtreamCredentials(
-                    serverUrl = active.serverUrl,
-                    username = active.username!!,
-                    password = active.password!!,
-                    userAgent = active.userAgent ?: "Iptvnator-Android/1.0"
-                )
-                XtreamLoader.loadLiveChannelsWithCategories(credentials)
+                XtreamLoader.loadLiveChannelsWithCategories(creds)
             } catch (_: Exception) {
                 emptyList()
             }
         }
-
-        if (loaded.isNotEmpty()) {
-            channels = loaded
-            selectedChannel = loaded.first()
-            playerController.play(loaded.first().streamUrl)
-        }
+        channels = loaded
         isCheckingSaved = false
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { playerController.release() }
     }
 
     when {
@@ -149,272 +116,314 @@ fun TvHomeScreen() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0F1117)),
+                    .background(BgDark),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = Color(0xFF9E7AFF))
+                Text("Carregando...", color = MutedText)
             }
         }
 
-        channels.isEmpty() -> {
+        currentCredentials == null -> {
             TvXtreamLoginScreen(
-                onConnected = { loaded ->
-                    channels = loaded
-                    selectedCategory = "Todos"
-                    searchQuery = ""
-                    selectedChannel = loaded.firstOrNull()
-                    selectedChannel?.let { playerController.play(it.streamUrl) }
+                onLoaded = { creds, loadedChannels ->
+                    currentCredentials = creds
+                    channels = loadedChannels
+                    activeTab = "LIVE"
+                    selectedCategory = null
                 }
             )
         }
 
         else -> {
+            val creds = currentCredentials!!
+            val searchColors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AccentBlue,
+                unfocusedBorderColor = Color(0xFF222B3B),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedLabelColor = AccentBlue,
+                unfocusedLabelColor = MutedText,
+                cursorColor = AccentBlue,
+                focusedContainerColor = SurfaceDark,
+                unfocusedContainerColor = SurfaceDark
+            )
+
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0F1117))
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    .background(BgDark)
             ) {
+                // 1. Rail lateral padrão IPTVnator (D-Pad)
                 Column(
                     modifier = Modifier
-                        .width(300.dp)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .width(128.dp)
+                        .fillMaxHeight()
+                        .background(RailDark)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Iptvnator for android",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White
+                        text = "IPTVnator",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
 
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Buscar canal...") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF9E7AFF),
-                            unfocusedBorderColor = Color(0xFF3B4352),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color(0xFFE6EDF3),
-                            cursorColor = Color(0xFF9E7AFF),
-                            focusedContainerColor = Color(0xFF161B22),
-                            unfocusedContainerColor = Color(0xFF12161C)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf("LIVE" to "Ao Vivo", "VOD" to "Filmes", "SERIES" to "Séries").forEach { (key, label) ->
-                            Surface(
-                                onClick = { activeTab = key },
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (activeTab == key) Color(0xFF7C4DFF) else Color(0xFF1C212E),
-                                    focusedContainerColor = Color(0xFF9E7AFF),
-                                    contentColor = Color.White
-                                ),
-                                shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.small),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (activeTab == "VOD" && currentCredentials != null) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            TvVodBrowser(
-                                credentials = currentCredentials!!,
-                                searchQuery = searchQuery,
-                                onPlayStream = { streamUrl -> playerController.play(streamUrl) }
-                            )
-                        }
-                    } else if (activeTab == "SERIES" && currentCredentials != null) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            TvSeriesBrowser(
-                                credentials = currentCredentials!!,
-                                searchQuery = searchQuery,
-                                onPlayStream = { streamUrl -> playerController.play(streamUrl) }
-                            )
-                        }
-                    } else {
-                        LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(categories) { category ->
-                            val isActiveCat = selectedCategory == category
-                            Surface(
-                                onClick = { selectedCategory = category },
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (isActiveCat) Color(0xFF7C4DFF) else Color(0xFF1C212E),
-                                    focusedContainerColor = Color(0xFF9E7AFF),
-                                    contentColor = Color.White
-                                ),
-                                shape = ClickableSurfaceDefaults.shape(
-                                    shape = MaterialTheme.shapes.small
-                                )
-                            ) {
-                                Text(
-                                    text = category,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Ação rápida de 1 clique para favoritar o canal que está tocando
-                    selectedChannel?.let { current ->
-                        val isCurrentFav = current.id in favoriteIds
+                    listOf(
+                        "LIVE" to "TV ao Vivo",
+                        "VOD" to "Filmes",
+                        "SERIES" to "Séries"
+                    ).forEach { (key, label) ->
+                        val isSelected = activeTab == key
                         Surface(
-                            onClick = { toggleFavorite(current) },
+                            onClick = {
+                                activeTab = key
+                                selectedCategory = null
+                                searchQuery = ""
+                            },
                             colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isCurrentFav) Color(0xFF3D3212) else Color(0xFF1C212E),
-                                focusedContainerColor = Color(0xFFD29922),
-                                contentColor = Color.White
+                                containerColor = if (isSelected) SelectedDark else SurfaceDark,
+                                focusedContainerColor = AccentBlue,
+                                contentColor = if (isSelected) AccentBlue else Color.White
                             ),
-                            shape = ClickableSurfaceDefaults.shape(
-                                shape = MaterialTheme.shapes.small
-                            ),
+                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (isCurrentFav) "★ Remover dos Favoritos" else "☆ Favoritar canal atual",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                             )
                         }
                     }
 
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        items(filteredChannels, key = { it.id }) { channel ->
-                            val isSelected = channel.id == selectedChannel?.id
-                            val isFav = channel.id in favoriteIds
-                            Surface(
-                                onClick = {
-                                    selectedChannel = channel
-                                    playerController.play(channel.streamUrl)
-                                },
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (isSelected) Color(0xFF7C4DFF) else Color(0xFF1C212E),
-                                    focusedContainerColor = Color(0xFF9E7AFF),
-                                    contentColor = Color.White
-                                ),
-                                shape = ClickableSurfaceDefaults.shape(
-                                    shape = MaterialTheme.shapes.medium
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    AsyncImage(
-                                        model = channel.logoUrl,
-                                        contentDescription = channel.name,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF0F1117))
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = channel.name, style = MaterialTheme.typography.bodyLarge)
-                                        Text(
-                                            text = channel.group,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFFB0B8C4)
-                                        )
-                                    }
-                                    if (isFav) {
-                                        Text(
-                                            text = "★",
-                                            color = Color(0xFFFFD700),
-                                            style = MaterialTheme.typography.titleMedium
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.weight(1f))
 
                     Surface(
                         onClick = { showSettings = true },
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xFF1C212E),
-                            focusedContainerColor = Color(0xFF7C4DFF),
+                            containerColor = SurfaceDark,
+                            focusedContainerColor = AccentBlue,
                             contentColor = Color.White
                         ),
-                        shape = ClickableSurfaceDefaults.shape(
-                            shape = MaterialTheme.shapes.medium
-                        ),
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "Configurações",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp)
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                         )
                     }
 
                     Surface(
                         onClick = {
                             playerController.stop()
-                            scope.launch(Dispatchers.IO) {
-                                db.playlistDao().clearActive()
+                            scope.launch {
+                                withContext(Dispatchers.IO) { db.playlistDao().clearActive() }
+                                currentCredentials = null
+                                channels = emptyList()
+                                selectedCategory = null
                             }
-                            selectedChannel = null
-                            channels = emptyList()
-                            searchQuery = ""
-                            selectedCategory = "Todos"
                         },
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xFF2D1B1E),
-                            focusedContainerColor = Color(0xFFDA3633),
+                            containerColor = SurfaceDark,
+                            focusedContainerColor = Color(0xFFDC2626),
                             contentColor = Color.White
                         ),
-                        shape = ClickableSurfaceDefaults.shape(
-                            shape = MaterialTheme.shapes.medium
-                        ),
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Trocar Lista / Sair",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp)
+                            text = "Fontes",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
                         )
                     }
                 }
 
+                // 2. Painel central (Categorias primeiro no Ao Vivo / Grade 2:3 em Filmes e Séries)
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Buscar") },
+                        singleLine = true,
+                        colors = searchColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    when (activeTab) {
+                        "VOD" -> {
+                            TvVodBrowser(
+                                credentials = creds,
+                                searchQuery = searchQuery,
+                                onPlayStream = { url -> playerController.play(url) }
+                            )
+                        }
+
+                        "SERIES" -> {
+                            TvSeriesBrowser(
+                                credentials = creds,
+                                searchQuery = searchQuery,
+                                onPlayStream = { url -> playerController.play(url) }
+                            )
+                        }
+
+                        else -> {
+                            val categoryCounts = remember(channels) {
+                                channels.groupingBy { it.group }.eachCount().toSortedMap()
+                            }
+                            val categories = remember(categoryCounts, favoriteIds) {
+                                buildList {
+                                    if (favoriteIds.isNotEmpty()) add("★ Favoritos" to favoriteIds.size)
+                                    addAll(categoryCounts.entries.map { it.key to it.value })
+                                }
+                            }
+
+                            if (selectedCategory == null && searchQuery.isBlank()) {
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(categories, key = { it.first }) { (catName, count) ->
+                                        Surface(
+                                            onClick = { selectedCategory = catName },
+                                            colors = ClickableSurfaceDefaults.colors(
+                                                containerColor = SurfaceDark,
+                                                focusedContainerColor = SelectedDark,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(
+                                                    text = catName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    text = count.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AccentBlue
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                val filtered = remember(channels, selectedCategory, searchQuery, favoriteIds) {
+                                    channels.filter { ch ->
+                                        val okCat = when (selectedCategory) {
+                                            null -> true
+                                            "★ Favoritos" -> favoriteIds.contains(ch.id)
+                                            else -> ch.group == selectedCategory
+                                        }
+                                        val okQuery = searchQuery.isBlank() ||
+                                            ch.name.contains(searchQuery, ignoreCase = true)
+                                        okCat && okQuery
+                                    }
+                                }
+
+                                if (selectedCategory != null) {
+                                    Surface(
+                                        onClick = {
+                                            selectedCategory = null
+                                            searchQuery = ""
+                                        },
+                                        colors = ClickableSurfaceDefaults.colors(
+                                            containerColor = SelectedDark,
+                                            focusedContainerColor = AccentBlue,
+                                            contentColor = Color.White
+                                        ),
+                                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "← Categorias (${selectedCategory})",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
+                                    }
+                                }
+
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(filtered, key = { it.id }) { ch ->
+                                        val isFav = favoriteIds.contains(ch.id)
+                                        Surface(
+                                            onClick = { playerController.play(ch.streamUrl) },
+                                            colors = ClickableSurfaceDefaults.colors(
+                                                containerColor = SurfaceDark,
+                                                focusedContainerColor = SelectedDark,
+                                                contentColor = Color.White
+                                            ),
+                                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                AsyncImage(
+                                                    model = ch.logoUrl,
+                                                    contentDescription = ch.name,
+                                                    contentScale = ContentScale.Fit,
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(BgDark)
+                                                )
+                                                Text(
+                                                    text = ch.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    text = if (isFav) "★" else "☆",
+                                                    color = if (isFav) Color(0xFFFACC15) else MutedText
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Player Media3 à direita
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.54f)
                         .fillMaxHeight()
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
+                        .background(Color.Black)
                 ) {
                     AndroidView(
                         factory = { ctx ->
                             PlayerView(ctx).apply {
-                                useController = false
                                 player = playerController.player
+                                useController = true
                             }
                         },
                         modifier = Modifier.fillMaxSize()
@@ -423,5 +432,4 @@ fun TvHomeScreen() {
             }
         }
     }
-}
 }

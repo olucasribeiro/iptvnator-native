@@ -2,6 +2,7 @@ package com.lucas.iptvnator.core.network
 
 import com.lucas.iptvnator.core.model.XtreamVodStream
 import com.lucas.iptvnator.core.model.XtreamSeries
+import com.lucas.iptvnator.core.model.XtreamSeriesInfoResponse
 import com.lucas.iptvnator.core.model.XtreamCategory
 import com.lucas.iptvnator.core.model.XtreamCredentials
 import com.lucas.iptvnator.core.model.XtreamLiveStream
@@ -54,6 +55,15 @@ interface XtreamApi {
         @Query("password") password: String,
         @Query("action") action: String = "get_series"
     ): List<XtreamSeries>
+
+
+    @GET("player_api.php")
+    suspend fun getSeriesInfo(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_series_info",
+        @Query("series_id") seriesId: Int
+    ): XtreamSeriesInfoResponse
 
 }
 

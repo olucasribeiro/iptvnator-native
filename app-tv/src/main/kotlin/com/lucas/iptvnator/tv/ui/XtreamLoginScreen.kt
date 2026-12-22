@@ -2,6 +2,8 @@ package com.lucas.iptvnator.tv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -33,6 +35,7 @@ fun TvXtreamLoginScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember { IptvDatabase.getInstance(context) }
+    val savedPlaylists by db.playlistDao().observeAll().collectAsState(initial = emptyList())
 
     var playlistName by remember { mutableStateOf("Minha Lista Xtream") }
     var serverUrl by remember { mutableStateOf("http://") }
@@ -41,6 +44,70 @@ fun TvXtreamLoginScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun connectAndLoad(
+        name: String,
+        url: String,
+        user: String,
+        pass: String,
+        existingId: Long? = null
+    ) {
+        errorMessage = null
+        isLoading = true
+        scope.launch {
+            try {
+                val credentials = XtreamCredentials(
+                    serverUrl = url.trim(),
+                    username = user.trim(),
+                    password = pass.trim()
+                )
+                val channels = withContext(Dispatchers.IO) {
+                    val api = XtreamClientFactory.create(credentials)
+                    val liveStreams = api.getLiveStreams(
+                        username = credentials.username,
+                        password = credentials.password
+                    )
+
+                    val playlistDao = db.playlistDao()
+                    playlistDao.clearActive()
+                    if (existingId != null) {
+                        playlistDao.setActive(existingId)
+                    } else {
+                        val newId = playlistDao.insert(
+                            PlaylistEntity(
+                                name = name.ifBlank { "Xtream TV" },
+                                type = "XTREAM",
+                                serverUrl = credentials.serverUrl,
+                                username = credentials.username,
+                                password = credentials.password,
+                                isActive = true
+                            )
+                        )
+                        playlistDao.setActive(newId)
+                    }
+
+                    liveStreams.map { stream ->
+                        Channel(
+                            id = stream.stream_id.toString(),
+                            name = stream.name,
+                            streamUrl = XtreamClientFactory.buildLiveStreamUrl(
+                                credentials = credentials,
+                                streamId = stream.stream_id,
+                                extension = "ts"
+                            ),
+                            logoUrl = stream.stream_icon,
+                            group = stream.category_id ?: "Ao Vivo"
+                        )
+                    }
+                }
+                onConnected(channels)
+            } catch (e: Exception) {
+                errorMessage = "Falha ao conectar: ${e.message ?: "verifique URL, usuário e senha"}"
+            } finally {
+                isLoading = false
+            }
+        }
+    }
 
     val textFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = Color(0xFF388BFD),
@@ -57,156 +124,163 @@ fun TvXtreamLoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1015)),
+            .background(Color(0xFF0E1015))
+            .padding(32.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            modifier = Modifier
-                .width(480.dp)
-                .background(Color(0xFF141820), shape = MaterialTheme.shapes.large)
-                .padding(28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Iptvnator for android — TV",
-                style = MaterialTheme.typography.headlineSmall,
-                color = Color.White
-            )
-            Text(
-                text = "Use as setas do controle para navegar entre os campos",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF8B949E)
-            )
+            // Coluna esquerda: Playlists salvas (1 clique no D-Pad)
+            if (savedPlaylists.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .width(300.dp)
+                        .heightIn(max = 420.dp)
+                        .background(Color(0xFF141820), shape = MaterialTheme.shapes.large)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Playlists Salvas",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFF58A6FF)
+                    )
 
-            OutlinedTextField(
-                value = playlistName,
-                onValueChange = { playlistName = it },
-                label = { Text("Nome da lista") },
-                singleLine = true,
-                colors = textFieldColors,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = serverUrl,
-                onValueChange = { serverUrl = it },
-                label = { Text("Server URL (ex: http://servidor:8080)") },
-                singleLine = true,
-                colors = textFieldColors,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = username,
-                onValueChange = { username = it },
-                label = { Text("Username") },
-                singleLine = true,
-                colors = textFieldColors,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Password") },
-                singleLine = true,
-                colors = textFieldColors,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            errorMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    color = Color(0xFFF85149),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Button(
-                onClick = {
-                    if (isLoading || serverUrl.isBlank() || username.isBlank() || password.isBlank()) return@Button
-                    errorMessage = null
-                    isLoading = true
-                    scope.launch {
-                        try {
-                            val credentials = XtreamCredentials(
-                                serverUrl = serverUrl.trim(),
-                                username = username.trim(),
-                                password = password.trim()
-                            )
-                            val channels = withContext(Dispatchers.IO) {
-                                val api = XtreamClientFactory.create(credentials)
-                                val liveStreams = api.getLiveStreams(
-                                    username = credentials.username,
-                                    password = credentials.password
-                                )
-
-                                val playlistDao = db.playlistDao()
-                                playlistDao.clearActive()
-                                val newId = playlistDao.insert(
-                                    PlaylistEntity(
-                                        name = playlistName.ifBlank { "Xtream TV" },
-                                        type = "XTREAM",
-                                        serverUrl = credentials.serverUrl,
-                                        username = credentials.username,
-                                        password = credentials.password,
-                                        isActive = true
-                                    )
-                                )
-                                playlistDao.setActive(newId)
-
-                                liveStreams.map { stream ->
-                                    Channel(
-                                        id = stream.stream_id.toString(),
-                                        name = stream.name,
-                                        streamUrl = XtreamClientFactory.buildLiveStreamUrl(
-                                            credentials = credentials,
-                                            streamId = stream.stream_id,
-                                            extension = "ts"
-                                        ),
-                                        logoUrl = stream.stream_icon,
-                                        group = stream.category_id ?: "Ao Vivo"
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(savedPlaylists, key = { it.id }) { playlist ->
+                            Surface(
+                                onClick = {
+                                    if (!isLoading) {
+                                        connectAndLoad(
+                                            name = playlist.name,
+                                            url = playlist.serverUrl,
+                                            user = playlist.username.orEmpty(),
+                                            pass = playlist.password.orEmpty(),
+                                            existingId = playlist.id
+                                        )
+                                    }
+                                },
+                                colors = ClickableSurfaceDefaults.colors(
+                                    containerColor = Color(0xFF1B1F27),
+                                    focusedContainerColor = Color(0xFF388BFD),
+                                    contentColor = Color.White
+                                ),
+                                shape = ClickableSurfaceDefaults.shape(
+                                    shape = MaterialTheme.shapes.medium
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(text = playlist.name, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = playlist.serverUrl,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFB0B8C4)
                                     )
                                 }
                             }
-                            onConnected(channels)
-                        } catch (e: Exception) {
-                            errorMessage = "Falha ao conectar: ${e.message ?: "verifique URL, usuário e senha"}"
-                        } finally {
-                            isLoading = false
                         }
                     }
-                },
-                colors = ButtonDefaults.colors(
-                    containerColor = Color(0xFF1F6FEB),
-                    focusedContainerColor = Color(0xFF388BFD),
-                    contentColor = Color.White
-                ),
+                }
+            }
+
+            // Coluna direita: Novo login Xtream
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                    .width(440.dp)
+                    .background(Color(0xFF141820), shape = MaterialTheme.shapes.large)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
+                Text(
+                    text = "Iptvnator for android — TV",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White
+                )
+
+                OutlinedTextField(
+                    value = playlistName,
+                    onValueChange = { playlistName = it },
+                    label = { Text("Nome da lista") },
+                    singleLine = true,
+                    colors = textFieldColors,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = serverUrl,
+                    onValueChange = { serverUrl = it },
+                    label = { Text("Server URL (ex: http://servidor:8080)") },
+                    singleLine = true,
+                    colors = textFieldColors,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Next
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    colors = textFieldColors,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    singleLine = true,
+                    colors = textFieldColors,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                errorMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = Color(0xFFF85149),
+                        style = MaterialTheme.typography.bodySmall
                     )
-                } else {
-                    Text("Salvar e Carregar Canais")
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        if (!isLoading && serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank()) {
+                            connectAndLoad(playlistName, serverUrl, username, password)
+                        }
+                    },
+                    colors = ButtonDefaults.colors(
+                        containerColor = Color(0xFF1F6FEB),
+                        focusedContainerColor = Color(0xFF388BFD),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Text("Salvar e Carregar Canais")
+                    }
                 }
             }
         }

@@ -57,7 +57,7 @@ A cada `push` na branch `main` (ou via `workflow_dispatch`), o workflow `.github
 ```bash
 gradle :app-mobile:assembleDebug :app-tv:assembleDebug --no-daemon
 
-
+```
 ## Créditos e Aviso Legal
 
 Este projeto foi originalmente inspirado no **[IPTVnator](https://github.com/4gray/iptvnator)**, criado por **4gray** (sob licença MIT).
